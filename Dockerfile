@@ -13,7 +13,7 @@ ARG NODE_IMAGE=node:22-alpine
 ARG POSTGRES_VERSION=15
 
 # ---------------------------------------------------------------------------
-# Dependencies (including dev dependencies needed for the build and tsx)
+# Dependencies, including tools needed only during builds
 # ---------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
@@ -77,7 +77,7 @@ ENV NODE_ENV=production \
     PORT=9326 \
     EVENT_QUEUE_DB=/data/event-queue.db
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/package.json /app/tsconfig.base.json /app/tsconfig.json ./
 COPY --from=build /app/src/backend ./src/backend
 COPY --from=build /app/src/common ./src/common

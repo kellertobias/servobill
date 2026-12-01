@@ -22,7 +22,7 @@ services:
       # - servobill-dynamodb
       - servobill-s3
     working_dir: /src
-    entrypoint: /bin/bash -c "export NODE_ENV=development && echo 'npm install' && npm i && echo 'npm install done' && echo 'Starting Script' && npm run start"
+    entrypoint: /bin/bash -c "export NODE_ENV=development && npm ci --no-audit --no-fund && npm run start"
 
   servobill-dynamodb:
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data -port 9321"
