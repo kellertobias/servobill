@@ -71,7 +71,7 @@
     "jpeg-js": "^0.4.4",
     "jsonwebtoken": "^9.0.2",
     "mailparser": "^3.9.0",
-    "next": "16.4.1",
+    "next": "16.4.6",
     "node-fetch": "^3.3.2",
     "node-zugferd": "^0.0.10-beta.3",
     "nodemailer": "10.2.1",
