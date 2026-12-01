@@ -2,8 +2,8 @@ name: Semantic Release
 
 # Runs on GitHub only (Forgejo reads .forgejo/workflows, where the full
 # checks run on every pull request). No tests here: the code on main has
-# already passed them on Forgejo. This workflow only creates the release
-# and builds the Docker images for it.
+# already passed them on Forgejo. Reserve a tag on the mirrored commit,
+# build its images, and publish the hosted release only after the build.
 
 on:
   push:
@@ -22,39 +22,123 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Create release
+  prepare:
+    name: Resolve release tag
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.semantic.outputs.new_release_published }}
-      version: ${{ steps.semantic.outputs.new_release_version }}
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
+      notes: ${{ steps.semantic.outputs.new_release_notes }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # semantic-release needs all tags and commits
 
+      - name: Find an unpublished release tag
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(git tag --merged HEAD --sort=-version:refname --list 'v*' |
+            awk '!found && /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print; found=1}')
+          if [[ -z "$tag" ]]; then exit 0; fi
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if ! grep -Fxq -- "$tag" <<< "$published"; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v5
+        if: steps.recovery.outputs.tag == ''
         with:
           node-version: '22'
           cache: 'npm'
 
-      # Only the release tooling, not the whole app
       - name: Install semantic-release plugins
+        if: steps.recovery.outputs.tag == ''
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Run semantic-release
+      # Use the analyzer and notes generator without writing refs/notes.
+      # This repository has one release channel, and GitHub owns its tags.
+      - name: Calculate the next version
         id: semantic
+        if: steps.recovery.outputs.tag == ''
         uses: cycjimmy/semantic-release-action@v4
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           semantic_version: 22
+          dry_run: true
+
+      - name: Reserve or reuse the verified tag
+        id: tag
+        env:
+          RECOVERY_TAG: ${{ steps.recovery.outputs.tag }}
+          NEXT_TAG: ${{ steps.semantic.outputs.new_release_git_tag }}
+          NEXT_SHA: ${{ steps.semantic.outputs.new_release_git_head }}
+        run: |
+          tag="${RECOVERY_TAG:-$NEXT_TAG}"
+          if [[ -z "$tag" ]]; then exit 0; fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -z "$RECOVERY_TAG" ]]; then
+            [[ "$NEXT_SHA" == "$GITHUB_SHA" && $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          sha=$(git rev-parse "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$sha" HEAD
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   images:
     name: Docker images
-    needs: release
-    if: needs.release.outputs.published == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
     uses: ./.github/workflows/weekly-docker-build.yml
     with:
-      tag: v${{ needs.release.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      push: true
     secrets: inherit
+
+  release:
+    name: Publish GitHub release
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+      - name: Publish the built release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TAG_SHA: ${{ needs.prepare.outputs.sha }}
+          NOTES: ${{ needs.prepare.outputs.notes }}
+        run: |
+          [[ $(git rev-parse HEAD) == "$TAG_SHA" ]]
+          assets=(
+            'deploy/dockerized/docker-compose.release.yml#Docker Compose file (images from ghcr.io)'
+            'deploy/dockerized/env.example#Environment example (.env)'
+            'deploy/dockerized/README.md#Dockerized deployment guide'
+          )
+          status=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | [.tag_name, (.draft | tostring)] | @tsv' |
+            awk -F '\t' -v tag="$TAG" '$1 == tag {print $2}')
+          if [[ "$status" == false ]]; then exit 0; fi
+          if [[ -z "$status" ]]; then
+            notes=(--generate-notes)
+            if [[ -n "$NOTES" ]]; then
+              printf '%s\n' "$NOTES" > "$RUNNER_TEMP/servobill-release-notes.md"
+              notes=(--notes-file "$RUNNER_TEMP/servobill-release-notes.md")
+            fi
+            gh release create "$TAG" --verify-tag --draft --title "$TAG" "${notes[@]}"
+          fi
+          uploaded=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for asset in "${assets[@]}"; do
+            file=${asset%%#*}
+            if ! grep -Fxq -- "${file##*/}" <<< "$uploaded"; then
+              gh release upload "$TAG" "$asset"
+            fi
+          done
+          gh release edit "$TAG" --draft=false

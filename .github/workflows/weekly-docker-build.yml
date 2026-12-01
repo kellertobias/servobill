@@ -17,6 +17,10 @@ on:
         description: Release tag to build, e.g. v1.18.0
         type: string
         required: true
+      push:
+        description: Push the images to ghcr.io
+        type: boolean
+        default: true
   schedule:
     - cron: '0 3 * * 0' # Every Sunday at 03:00 UTC
   workflow_dispatch:
@@ -55,7 +59,7 @@ jobs:
         id: tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
-          INPUT_PUSH: ${{ github.event_name != 'workflow_dispatch' || inputs.push }}
+          INPUT_PUSH: ${{ github.event_name == 'schedule' || inputs.push }}
         run: |
           tag="${INPUT_TAG:-$(git tag --list 'v*' --sort=-v:refname | head -n 1)}"
           if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
