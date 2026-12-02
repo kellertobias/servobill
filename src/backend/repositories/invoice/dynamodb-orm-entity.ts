@@ -80,6 +80,9 @@ export const entitySchema = DynamoDBService.getSchema({
 		subject: {
 			type: 'string',
 		},
+		internalSubject: {
+			type: 'string',
+		},
 		submissions: {
 			type: 'string',
 		},

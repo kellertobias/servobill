@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DomainEntity } from '@/backend/entities/abstract.entity';
 import type { AttachmentEntity } from '@/backend/entities/attachment.entity';
+import type { InvoiceEntity } from '@/backend/entities/invoice.entity';
 import {
 	AttachmentDynamoDBRepository,
 	AttachmentRelationalRepository,
@@ -244,6 +245,12 @@ export async function migrateDynamodbToRelational({
 			(domain as any).events = [];
 			if (!dryRun) {
 				await targetRepo.save(domain);
+				if (entity.relational === InvoiceRelationalRepository) {
+					const { internalSubject } = domain as InvoiceEntity;
+					if (internalSubject !== undefined) {
+						await targetRepo.repository.update(domain.id, { internalSubject });
+					}
+				}
 			}
 			written += 1;
 		}

@@ -41,6 +41,7 @@ export enum InvoiceStatus {
 export class InvoiceEntity extends DomainEntity {
 	public id!: string;
 	public subject?: string;
+	public internalSubject?: string;
 	public offerNumber?: string;
 	public invoiceNumber?: string;
 	public type!: InvoiceType;
@@ -107,6 +108,10 @@ export class InvoiceEntity extends DomainEntity {
 		if (!Number.isFinite(this.totalTax) || this.totalTax === null) {
 			this.totalTax = 0;
 		}
+	}
+
+	public getDisplaySubject(): string | undefined {
+		return this.internalSubject ?? this.subject;
 	}
 
 	/**

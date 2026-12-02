@@ -90,7 +90,18 @@ export class BackupHandler {
 		};
 
 		const files = [
-			{ filename: 'invoices.json', content: JSON.stringify(invoices, null, 2) },
+			{
+				filename: 'invoices.json',
+				content: JSON.stringify(
+					invoices.map((invoice) => ({
+						...invoice,
+						subject: invoice.getDisplaySubject(),
+						internalSubject: undefined,
+					})),
+					null,
+					2,
+				),
+			},
 			{ filename: 'expenses.json', content: JSON.stringify(expenses, null, 2) },
 			{
 				filename: 'customers.json',

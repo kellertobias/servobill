@@ -18,6 +18,9 @@ export class InvoiceOrmEntity {
 	@Column('text', { nullable: true })
 	subject?: string;
 
+	@Column('text', { nullable: true })
+	internalSubject?: string;
+
 	/** Offer number */
 	@Column('text', { nullable: true })
 	offerNumber?: string;

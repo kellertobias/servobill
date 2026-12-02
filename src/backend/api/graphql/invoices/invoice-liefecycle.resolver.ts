@@ -75,7 +75,7 @@ export class InvoiceLifecycleResolver {
     );
 
     newInvoice.updateTexts({
-      subject: invoice.subject,
+      subject: invoice.getDisplaySubject(),
       footerText: invoice.footerText,
     });
 

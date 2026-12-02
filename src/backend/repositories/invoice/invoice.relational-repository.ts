@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { CustomerEntity } from '@/backend/entities/customer.entity';
 import { InvoiceEntity, InvoiceStatus, InvoiceType } from '@/backend/entities/invoice.entity';
 import {
@@ -13,6 +14,7 @@ import type { EventBusService } from '@/backend/services/eventbus.service';
 import { Logger } from '@/backend/services/logger.service';
 import type { RelationalDbService } from '@/backend/services/relationaldb.service';
 import { Inject, Service } from '@/common/di';
+import { editableIssuedInvoiceSubjectStatuses } from '@/common/invoice';
 import { CustomJson } from '@/common/json';
 import { shouldRegister } from '../../services/should-register';
 import { RELATIONAL_REPOSITORY_TEST_SET } from '../di-tokens';
@@ -55,6 +57,7 @@ export class InvoiceRelationalRepository
     return new InvoiceEntity({
       id: orm.id,
       subject: orm.subject,
+      internalSubject: orm.internalSubject,
       offerNumber: orm.offerNumber,
       invoiceNumber: orm.invoiceNumber,
       type: InvoiceType[orm.type as keyof typeof InvoiceType],
@@ -106,6 +109,7 @@ export class InvoiceRelationalRepository
     const { id: customerId, ...customer } = domain.customer;
     return {
       id: domain.id,
+      // The internal subject is written separately so lifecycle saves cannot overwrite it.
       subject: domain.subject,
       offerNumber: domain.offerNumber,
       invoiceNumber: domain.invoiceNumber,
@@ -134,6 +138,15 @@ export class InvoiceRelationalRepository
       // Ensure undefined is saved if scheduledSendJobId is falsy, to clear the DB column
       scheduledSendJobId: domain.scheduledSendJobId || '',
     };
+  }
+
+  public async updateIssuedSubject(id: string, subject: string): Promise<boolean> {
+    await this.initialized.promise;
+    const result = await this.repository!.update(
+      { id, type: InvoiceType.INVOICE, status: In(editableIssuedInvoiceSubjectStatuses) },
+      { internalSubject: subject }
+    );
+    return result.affected === 1;
   }
 
   /**

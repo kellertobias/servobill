@@ -14,6 +14,7 @@ export type InvoiceRepository = AbstractRepositoryInterface<
 	InvoiceEntity,
 	[InvoiceType, CustomerEntity, string],
 	{
+		updateIssuedSubject(id: string, subject: string): Promise<boolean>;
 		listByQuery(query: {
 			where?: { type?: InvoiceType; status?: InvoiceStatus; year?: number };
 			skip?: number;

@@ -1,7 +1,17 @@
 import { UserRole } from '@/backend/entities/user.entity';
-import { Arg, Authorized, Ctx, Int, Mutation, Query, Resolver } from 'type-graphql';
+import {
+  Arg,
+  Authorized,
+  Ctx,
+  FieldResolver,
+  Int,
+  Mutation,
+  Query,
+  Resolver,
+  Root,
+} from 'type-graphql';
 import type { CustomerEntity } from '@/backend/entities/customer.entity';
-import { type InvoiceEntity, InvoiceType } from '@/backend/entities/invoice.entity';
+import { InvoiceEntity, InvoiceStatus, InvoiceType } from '@/backend/entities/invoice.entity';
 import {
   InvoiceActivityEntity,
   InvoiceActivityType,
@@ -44,6 +54,11 @@ export class InvoiceResolver {
     @Inject(FILE_STORAGE_SERVICE)
     private fileStorage: FileStorageService
   ) {}
+
+  @FieldResolver(() => String, { nullable: true })
+  subject(@Root() invoice: InvoiceEntity): string | undefined {
+    return invoice.getDisplaySubject();
+  }
 
   @Authorized()
   @Query(() => [Invoice])
@@ -157,6 +172,10 @@ export class InvoiceResolver {
       throw new Error('Invoice not found');
     }
 
+    if (invoice.status !== InvoiceStatus.DRAFT) {
+      throw new Error('Invoice cannot be changed');
+    }
+
     invoice.updateDates({
       offeredAt: data.offeredAt,
       invoicedAt: data.invoicedAt,
@@ -187,6 +206,24 @@ export class InvoiceResolver {
 
     await this.invoiceRepository.save(invoice);
 
+    return invoice;
+  }
+
+  @Span('InvoiceResolver.updateInvoiceSubject')
+  @Authorized()
+  @Mutation(() => Invoice)
+  async updateInvoiceSubject(
+    @Arg('id', () => String) id: string,
+    @Arg('subject', () => String) subject: string
+  ): Promise<Invoice> {
+    const updated = await this.invoiceRepository.updateIssuedSubject(id, subject.trim());
+    if (!updated) {
+      throw new Error('Invoice subject cannot be changed');
+    }
+    const invoice = await this.invoiceRepository.getById(id);
+    if (!invoice) {
+      throw new Error('Invoice not found');
+    }
     return invoice;
   }
 

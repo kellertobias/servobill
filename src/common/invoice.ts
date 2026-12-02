@@ -1,3 +1,9 @@
+export const editableIssuedInvoiceSubjectStatuses: readonly string[] = [
+	'SENT',
+	'PAID_PARTIALLY',
+	'PAID',
+];
+
 export type InvoiceTotalsRequriedFields = {
 	items: { priceCents: number; quantity: number; taxPercentage?: number }[];
 };

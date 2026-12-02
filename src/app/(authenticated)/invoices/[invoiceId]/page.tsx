@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import React from 'react';
 import { API, gql } from '@/api/index';
 import { InvoiceStatus, InvoiceType, VatStatus } from '@/common/gql/graphql';
+import { editableIssuedInvoiceSubjectStatuses } from '@/common/invoice';
 import { Button } from '@/components/button';
 import { confirmDialog } from '@/components/dialog';
 import { LoadingSkeleton } from '@/components/loading';
@@ -25,6 +26,7 @@ export default function InvoiceDetailPage() {
 	const router = useRouter();
 	const { data, initialData, setData, loading, reload } = useInvoiceData();
 	const { data: settings } = useInvoiceSettingsData();
+	const [savingSubject, setSavingSubject] = React.useState(false);
 
 	const hasChanges = useHasChanges(data, initialData, (inv) => ({
 		customer: {
@@ -70,7 +72,40 @@ export default function InvoiceDetailPage() {
 	}
 
 	const locked = data.status !== InvoiceStatus.Draft;
+	const canEditIssuedSubject =
+		data.type === InvoiceType.Invoice &&
+		editableIssuedInvoiceSubjectStatuses.includes(data.status);
+	const subjectLocked = locked && !canEditIssuedSubject;
+	const hasSavableChanges = locked
+		? data.subject !== initialData?.subject
+		: hasChanges;
 	const name = data.type === InvoiceType.Invoice ? 'Invoice' : 'Offer';
+
+	const saveSubject = async () => {
+		setSavingSubject(true);
+		try {
+			await doToast({
+				promise: API.query({
+					query: gql(`
+						mutation UpdateInvoiceSubject($id: String!, $subject: String!) {
+							updateInvoiceSubject(id: $id, subject: $subject) {
+								id
+							}
+						}
+						`),
+					variables: { id: data.id, subject: data.subject ?? '' },
+				}).then(() => reload()),
+				loading: 'Saving subject...',
+				success: 'Subject saved',
+				error: 'Subject could not be saved',
+			});
+		} catch {
+			// The toast reports the failure and the edit stays available.
+		} finally {
+			setSavingSubject(false);
+		}
+	};
+
 	return (
 		<PageContent
 			title={
@@ -214,6 +249,7 @@ export default function InvoiceDetailPage() {
 									setData((current) => ({ ...current, ...changes }))
 								}
 								locked={locked}
+								subjectLocked={subjectLocked || savingSubject}
 							/>
 							<InvoicePositions
 								data={data}
@@ -225,17 +261,18 @@ export default function InvoiceDetailPage() {
 							/>
 						</div>
 						<div className="mt-4 flex flex-row justify-end gap-2 text-right lg:-mb-12">
-							{locked ? (
-								<Button disabled={true} secondary>
+							{subjectLocked ? (
+								<Button disabled secondary>
 									A sent invoice cannot be edited
 								</Button>
 							) : (
 								<>
-									{hasChanges && (
+									{hasSavableChanges && (
 										<Button
 											onClick={() => {
 												setData(structuredClone(initialData));
 											}}
+											disabled={savingSubject}
 											secondary
 										>
 											Revert Changes
@@ -243,6 +280,11 @@ export default function InvoiceDetailPage() {
 									)}
 									<Button
 										onClick={async () => {
+											if (locked) {
+												await saveSubject();
+												return;
+											}
+
 											const updateData = {
 												customerId: data.customer.id,
 												offeredAt: data.offeredAt,
@@ -290,10 +332,14 @@ export default function InvoiceDetailPage() {
 												error: 'Invoice not saved',
 											});
 										}}
-										disabled={!hasChanges}
+										disabled={!hasSavableChanges || savingSubject}
 										primary
 									>
-										{hasChanges ? 'Save Changes' : 'No Changes'}
+										{locked
+											? 'Save Subject'
+											: hasChanges
+												? 'Save Changes'
+												: 'No Changes'}
 									</Button>
 								</>
 							)}

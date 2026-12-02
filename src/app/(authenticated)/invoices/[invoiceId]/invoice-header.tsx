@@ -12,11 +12,13 @@ import {
 export function InvoiceHeader({
 	data,
 	locked,
+	subjectLocked,
 	onChange,
 }: {
 	data: InvoiceData;
 	onChange: (data: Partial<InvoiceData>) => void;
 	locked: boolean;
+	subjectLocked: boolean;
 }) {
 	const [showCustomerModal, hideCustomerModal] = useModal(() => (
 		<SelectCustomerModal
@@ -26,11 +28,11 @@ export function InvoiceHeader({
 	));
 	return (
 		<>
-			{(!locked || data.subject) && (
+			{(!subjectLocked || data.subject) && (
 				<p className="text-sm">
 					<InlineEditableText
 						prefix="Invoice Subject: "
-						locked={locked}
+						locked={subjectLocked}
 						value={data.subject}
 						placeholder="Invoice Subject"
 						onChange={(subject) => onChange({ subject })}

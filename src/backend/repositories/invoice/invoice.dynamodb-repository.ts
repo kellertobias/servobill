@@ -14,6 +14,7 @@ import type { DynamoDBService } from '@/backend/services/dynamodb.service';
 import type { EventBusService } from '@/backend/services/eventbus.service';
 import { Logger } from '@/backend/services/logger.service';
 import { Inject, Service } from '@/common/di';
+import { editableIssuedInvoiceSubjectStatuses } from '@/common/invoice';
 import { CustomJson } from '@/common/json';
 import { shouldRegister } from '../../services/should-register';
 import { DYNAMODB_REPOSITORY_TEST_SET } from '../di-tokens';
@@ -58,6 +59,7 @@ export class InvoiceDynamodbRepository
     return new InvoiceEntity({
       id: entity.invoiceId,
       subject: entity.subject,
+      internalSubject: entity.internalSubject,
       offerNumber: entity.offerNumber,
       invoiceNumber: entity.invoiceNumber,
       type: InvoiceType[entity.type as keyof typeof InvoiceType],
@@ -126,6 +128,7 @@ export class InvoiceDynamodbRepository
       status: domainEntity.status,
       paidVia: domainEntity.paidVia,
       footerText: domainEntity.footerText,
+      // The internal subject is written separately so lifecycle saves cannot overwrite it.
       subject: domainEntity.subject,
       submissions: CustomJson.toJson(domainEntity.submissions) || '[]',
       items: CustomJson.toJson(domainEntity.items) || '[]',
@@ -136,6 +139,28 @@ export class InvoiceDynamodbRepository
       processedEventIds: CustomJson.toJson(domainEntity.processedEventIds) || '[]',
       scheduledSendJobId: domainEntity.scheduledSendJobId || '',
     };
+  }
+
+  public async updateIssuedSubject(id: string, subject: string): Promise<boolean> {
+    try {
+      await this.store
+        .patch({ invoiceId: id, storeId: this.storeId })
+        .set({ internalSubject: subject })
+        .where((attr, op) => {
+          const type = op.eq<string, typeof attr.type>(attr.type, InvoiceType.INVOICE);
+          const statuses = editableIssuedInvoiceSubjectStatuses
+            .map((status) => op.eq(attr.status, status))
+            .join(' OR ');
+          return `${type} AND (${statuses})`;
+        })
+        .go({ originalErr: true });
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
+        return false;
+      }
+      throw error;
+    }
   }
 
   /**

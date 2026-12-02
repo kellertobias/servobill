@@ -44,6 +44,7 @@ export class GenerateInvoiceHtmlHandler
 	implements ICqrsHandler<GenerateInvoiceHtmlCommand>
 {
 	private buildData(command: GenerateInvoiceHtmlCommand['request']) {
+		const { internalSubject: _internalSubject, ...invoice } = command.invoice;
 		return {
 			name:
 				command.invoice.customer.contactName || command.invoice.customer.name,
@@ -59,7 +60,7 @@ export class GenerateInvoiceHtmlHandler
 
 			due: command.invoice.dueAt,
 			invoice: {
-				...command.invoice,
+				...invoice,
 				footerText: command.invoice.footerText || '',
 			},
 			subtotal: `${centsToPrice(

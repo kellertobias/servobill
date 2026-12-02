@@ -664,6 +664,7 @@ type Mutation {
   updateInventoryLocation(data: InventoryLocationInput!, id: String!): InventoryLocation!
   updateInventoryType(data: InventoryTypeInput!, id: String!): InventoryType!
   updateInvoice(data: InvoiceInput!, id: String!): Invoice!
+  updateInvoiceSubject(subject: String!, id: String!): Invoice!
   updateProduct(data: ProductInput!, id: String!): Product!
   updateSettings(data: SettingsInput!): SettingsResult!
   updateTemplate(data: InvoiceTemplateInput!): InvoiceTemplateResult!

@@ -267,6 +267,88 @@ describe('InvoiceResolver (integration)', () => {
 		expect(dbInvoice?.subject).toBe(newSubject);
 	});
 
+	it.each([
+		InvoiceStatus.SENT,
+		InvoiceStatus.PAID_PARTIALLY,
+		InvoiceStatus.PAID,
+	])('updates only the internal subject of a %s invoice', async (status) => {
+		const customer = sampleCustomer();
+		const id = randomUUID();
+		await invoiceRepo.save(
+			sampleInvoice(customer, {
+				id,
+				status,
+				subject: 'Original subject',
+				contentHash: 'issued-content',
+				pdf: {
+					key: 'issued.pdf',
+					requestedAt: new Date(),
+					forContentHash: 'issued-content',
+				},
+			}),
+		);
+		const staleInvoice = (await invoiceRepo.getById(id))!;
+		const mutation = `
+			mutation($id: String!, $subject: String!) {
+				updateInvoiceSubject(id: $id, subject: $subject) { subject status }
+			}
+		`;
+		const result = await execute({
+			source: mutation,
+			variableValues: { id, subject: 'New internal subject' },
+		});
+		expect(result.errors).toBeFalsy();
+		expect(result.data?.updateInvoiceSubject).toEqual({
+			subject: 'New internal subject',
+			status,
+		});
+
+		// A lifecycle save using an earlier copy must keep the new name.
+		await invoiceRepo.save(staleInvoice);
+		const refreshed = await execute({
+			source: 'query($id: String!) { invoice(id: $id) { subject } }',
+			variableValues: { id },
+		});
+		expect(refreshed.errors).toBeFalsy();
+		expect(refreshed.data?.invoice.subject).toBe('New internal subject');
+		expect(await invoiceRepo.getById(id)).toMatchObject({
+			status,
+			subject: 'Original subject',
+			contentHash: 'issued-content',
+			pdf: { key: 'issued.pdf', forContentHash: 'issued-content' },
+		});
+
+		const cleared = await execute({
+			source: mutation,
+			variableValues: { id, subject: '' },
+		});
+		expect(cleared.errors).toBeFalsy();
+		expect(cleared.data?.updateInvoiceSubject.subject).toBe('');
+	});
+
+	it('keeps the full invoice update locked after sending', async () => {
+		const customer = sampleCustomer();
+		const id = randomUUID();
+		await invoiceRepo.save(
+			sampleInvoice(customer, { id, status: InvoiceStatus.SENT }),
+		);
+		const result = await execute({
+			source: `
+				mutation($id: String!, $data: InvoiceInput!) {
+					updateInvoice(id: $id, data: $data) { id }
+				}
+			`,
+			variableValues: {
+				id,
+				data: { customerId: customer.id, items: [], footerText: 'Changed' },
+			},
+		});
+		expect(result.errors?.[0]).toMatchObject({
+			message: 'Invoice cannot be changed',
+		});
+		expect((await invoiceRepo.getById(id))?.items).toHaveLength(1);
+	});
+
 	it('should delete an invoice (deleteInvoice mutation)', async () => {
 		const customer = sampleCustomer();
 		await customerRepo.save(customer);
