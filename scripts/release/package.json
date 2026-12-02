@@ -1,0 +1,11 @@
+{
+  "name": "servobill-release",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "preview": "node run.mjs"
+  },
+  "dependencies": {
+    "semantic-release": "25.0.9"
+  }
+}

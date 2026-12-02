@@ -159,23 +159,23 @@ export default $config({
 		const path = await import('node:path');
 		const pulumi = await import('@pulumi/pulumi');
 		const aws = await import('@pulumi/aws');
-    // The managed Lambda runtime currently trails the October security fixes.
-    // Keep the supported Node 22 integration and supply the patched interpreter
-    // through AWS's documented startup-wrapper mechanism, including ISR helpers.
+    // Supply the patched Node 22 interpreter through the Lambda startup wrapper,
+    // including for the ISR helpers.
+    const nodeSecurityVersion = '22.23.5';
     const securityLayers = {
       x86_64: new aws.lambda.LayerVersion("NodeSecurityRuntimeX64", {
         layerName: `${$app.name}-${$app.stage}-node22-security-x64`,
-        description: "Checksum-verified upstream Node 22.23.4 security runtime",
+        description: `Checksum-verified upstream Node ${nodeSecurityVersion} security runtime`,
         compatibleRuntimes: ["nodejs22.x"],
         compatibleArchitectures: ["x86_64"],
-        code: new pulumi.asset.FileArchive(`${$cli.paths.root}/.sst/node-security-layers/node-security-22.23.4-x86_64.zip`),
+        code: new pulumi.asset.FileArchive(`${$cli.paths.root}/.sst/node-security-layers/node-security-${nodeSecurityVersion}-x86_64.zip`),
       }),
       arm64: new aws.lambda.LayerVersion("NodeSecurityRuntimeArm64", {
         layerName: `${$app.name}-${$app.stage}-node22-security-arm64`,
-        description: "Checksum-verified upstream Node 22.23.4 security runtime",
+        description: `Checksum-verified upstream Node ${nodeSecurityVersion} security runtime`,
         compatibleRuntimes: ["nodejs22.x"],
         compatibleArchitectures: ["arm64"],
-        code: new pulumi.asset.FileArchive(`${$cli.paths.root}/.sst/node-security-layers/node-security-22.23.4-arm64.zip`),
+        code: new pulumi.asset.FileArchive(`${$cli.paths.root}/.sst/node-security-layers/node-security-${nodeSecurityVersion}-arm64.zip`),
       }),
     }
     $transform(sst.aws.Function, (args) => {
@@ -550,8 +550,8 @@ export default $config({
 
 		// Frontend
 		const web = new sst.aws.Nextjs('ServobillWeb', {
-      openNextVersion: '4.1.12',
-      buildCommand: 'SHARP_VERSION=0.35.5 npx --yes @opennextjs/aws@4.1.12 build && node scripts/bundle-runtime-sdk.mjs',
+      openNextVersion: '4.2.1',
+      buildCommand: 'SHARP_VERSION=0.35.6 npx --no-install open-next build && node scripts/bundle-runtime-sdk.mjs',
 			link: [dataBucket],
 			permissions: [...defaultPermissions],
 			domain: requiredEnv.SITE_DOMAIN,

@@ -29,7 +29,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.tag.outputs.sha }}
-      notes: ${{ steps.semantic.outputs.new_release_notes }}
+      notes: ${{ steps.semantic.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,34 +49,32 @@ jobs:
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v5
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         if: steps.recovery.outputs.tag == ''
         with:
-          node-version: '22'
-          cache: 'npm'
+          working-directory: scripts/release
+          node-version-file: ../../.node-version
+          install: false
 
-      - name: Install semantic-release plugins
+      - name: Install release tooling
         if: steps.recovery.outputs.tag == ''
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm --dir scripts/release install --frozen-lockfile --ignore-scripts
 
       # Use the analyzer and notes generator without writing refs/notes.
       # This repository has one release channel, and GitHub owns its tags.
       - name: Calculate the next version
         id: semantic
         if: steps.recovery.outputs.tag == ''
-        uses: cycjimmy/semantic-release-action@v4
+        run: node scripts/release/run.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        with:
-          semantic_version: 22
-          dry_run: true
 
       - name: Reserve or reuse the verified tag
         id: tag
         env:
           RECOVERY_TAG: ${{ steps.recovery.outputs.tag }}
-          NEXT_TAG: ${{ steps.semantic.outputs.new_release_git_tag }}
-          NEXT_SHA: ${{ steps.semantic.outputs.new_release_git_head }}
+          NEXT_TAG: ${{ steps.semantic.outputs.tag }}
+          NEXT_SHA: ${{ steps.semantic.outputs.sha }}
         run: |
           tag="${RECOVERY_TAG:-$NEXT_TAG}"
           if [[ -z "$tag" ]]; then exit 0; fi

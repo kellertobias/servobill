@@ -1,0 +1,13 @@
+overrides:
+  # The release workflow publishes through gh after Docker builds succeed.
+  'semantic-release>@semantic-release/npm': '-'
+  'semantic-release>@semantic-release/github': '-'
+
+# Both plugins need the preset locally. Version 9 supports the release-notes writer.
+packageExtensions:
+  '@semantic-release/commit-analyzer':
+    dependencies:
+      conventional-changelog-conventionalcommits: '9.3.1'
+  '@semantic-release/release-notes-generator':
+    dependencies:
+      conventional-changelog-conventionalcommits: '9.3.1'

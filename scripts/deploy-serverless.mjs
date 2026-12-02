@@ -7,9 +7,9 @@ import { parse } from 'dotenv';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const [major, minor, patch] = process.versions.node.split('.').map(Number);
-if (!((major === 22 && (minor > 23 || (minor === 23 && patch >= 4))) ||
-      (major === 24 && (minor > 22 || (minor === 22 && patch >= 1))))) {
-  throw new Error('Use patched Node 22.23.4+ or 24.22.1+ for deployment.');
+if (!((major === 22 && (minor > 23 || (minor === 23 && patch >= 5))) ||
+      (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))))) {
+  throw new Error('Use Node 22.23.5+ or 24.22.3+ for deployment.');
 }
 const repositoryRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root }).toString().trim();
 if (realpathSync(repositoryRoot) !== realpathSync(root)) throw new Error('Run this wrapper from the Servobill repository.');

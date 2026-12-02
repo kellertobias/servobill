@@ -1,8 +1,8 @@
 import hashlib, io, json, pathlib, tarfile, urllib.request, zipfile
 
 root=pathlib.Path(__file__).resolve().parent.parent/'.sst'/'node-security-layers'
-root.mkdir(exist_ok=True)
-version='22.23.4'
+root.mkdir(parents=True, exist_ok=True)
+version='22.23.5'
 checks=urllib.request.urlopen(f'https://nodejs.org/dist/v{version}/SHASUMS256.txt').read().decode()
 wrapper=b'''#!/bin/sh
 set -eu

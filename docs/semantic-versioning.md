@@ -4,13 +4,7 @@ This document explains how Servobill's semantic versioning system works and how 
 
 ## Overview
 
-Servobill uses [semantic-release](https://semantic-release.gitbook.io/) to automatically version and release the application based on conventional commit messages. When you push to the main branch, the system:
-
-1. Analyzes commit messages to determine version changes
-2. Runs linting and tests
-3. Builds and pushes Docker images to GitHub Container Registry
-4. Creates a GitHub release with release notes
-5. Updates the CHANGELOG.md file
+Forgejo runs the checks for changes to ServoBill. The GitHub mirror uses [semantic-release](https://semantic-release.gitbook.io/) to analyze commits on `main` and calculate the next version. The GitHub workflow reserves the tag, builds and pushes its Docker images, then publishes the release with its notes and assets.
 
 ## Commit Message Convention
 
@@ -22,11 +16,11 @@ Use conventional commit messages to trigger appropriate version bumps:
 |------|-------------|--------------|
 | `feat:` | New features | Minor |
 | `fix:` | Bug fixes | Patch |
-| `docs:` | Documentation changes | Patch |
+| `docs:` | Documentation changes | No release |
 | `style:` | Code style changes (formatting, etc.) | Patch |
 | `refactor:` | Code refactoring | Patch |
 | `perf:` | Performance improvements | Patch |
-| `test:` | Adding or updating tests | Patch |
+| `test:` | Adding or updating tests | No release |
 | `build:` | Build system changes | Patch |
 | `ci:` | CI/CD changes | Patch |
 | `chore:` | Maintenance tasks | Patch |
@@ -68,13 +62,10 @@ BREAKING CHANGE: API endpoints have changed and require migration"
 
 ### 2. Release Process
 
-1. Merge your branch to main
-2. GitHub Actions automatically:
-   - Runs linting and tests
-   - Analyzes commits for version changes
-   - Builds Docker images
-   - Creates a release
-   - Updates CHANGELOG.md
+1. Merge the branch to `main` after the Forgejo checks pass.
+2. The GitHub workflow analyzes the commits and reserves a release tag when they qualify for a version bump.
+3. The Docker job builds and publishes the images for that tag.
+4. The GitHub workflow publishes the hosted release after the image build succeeds.
 
 ### 3. Deployment
 
@@ -93,12 +84,20 @@ VERSION=1.2.3 ./deploy/dockerized/deploy.sh
 The semantic versioning is configured in `.releaserc.json`:
 
 - **Branches**: Only the `main` branch triggers releases
-- **Plugins**: Uses standard semantic-release plugins
-- **GitHub**: Creates the tag and the GitHub release (release notes and the
-  compose file, `env.example` and deployment guide as assets)
+- **Plugins**: Commit analysis and release-note generation.
+- **GitHub**: The workflow reserves or recovers the tag and uses `gh` to publish the hosted release with its notes, Compose file, `env.example`, and deployment guide.
 - **No release commits**: GitHub is a mirror of the Forgejo repository, so
   semantic-release does not commit a changelog or version bump there (that
   made the two diverge). The version lives in the tag and the release notes.
+
+The GitHub workflow installs release tooling from [`scripts/release/pnpm-lock.yaml`](../scripts/release/pnpm-lock.yaml). Its [pnpm configuration](../scripts/release/pnpm-workspace.yaml) removes the npm and GitHub publishing plugins from the installed dependency tree. The application uses its own npm lockfile.
+
+To preview the release locally, use a full checkout of the GitHub mirror and credentials that can pass GitHub release verification. Install the pinned tools, then run the preview.
+
+```bash
+pnpm --dir scripts/release install --frozen-lockfile --ignore-scripts
+pnpm --dir scripts/release preview
+```
 
 ## CI: Forgejo and GitHub
 
@@ -107,7 +106,7 @@ The repository runs CI on two systems, each with its own workflow folder:
 | Where | Folder | What runs |
 |---|---|---|
 | Forgejo (primary) | `.forgejo/workflows/` | `checks.yml`: lint, type check, build, unit and Postgres tests on every pull request and branch push |
-| GitHub (mirror) | `.github/workflows/` | `release.yml`: semantic-release on `main`, then the Docker images. No tests. |
+| GitHub (mirror) | `.github/workflows/` | `release.yml`: tag reservation on `main`, Docker images, then the hosted release. |
 
 Forgejo only reads `.forgejo/workflows/` as soon as that folder exists, and
 GitHub only reads `.github/workflows/`, so neither runs the other's jobs.
@@ -179,4 +178,4 @@ For issues with semantic versioning:
 1. Check the [semantic-release documentation](https://semantic-release.gitbook.io/)
 2. Review GitHub Actions logs
 3. Check the `.releaserc.json` configuration
-4. Ensure commit messages follow the convention 
+4. Ensure commit messages follow the convention

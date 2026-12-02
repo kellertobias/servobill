@@ -45,7 +45,7 @@
             "release": "patch"
           },
           {
-            "type": "BREAKING CHANGE",
+            "breaking": true,
             "release": "major"
           }
         ],
@@ -109,27 +109,6 @@
             }
           ]
         }
-      }
-    ],
-    [
-      "@semantic-release/github",
-      {
-        "assets": [
-          {
-            "path": "deploy/dockerized/docker-compose.release.yml",
-            "label": "Docker Compose file (images from ghcr.io)"
-          },
-          {
-            "path": "deploy/dockerized/env.example",
-            "label": "Environment example (.env)"
-          },
-          {
-            "path": "deploy/dockerized/README.md",
-            "label": "Dockerized deployment guide"
-          }
-        ],
-        "successComment": false,
-        "failTitle": false
       }
     ]
   ]
